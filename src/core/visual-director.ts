@@ -8,11 +8,9 @@ import type {
   GenerateImageResult,
   GenerationPackage,
   PrepareGenerationInput,
-  ProjectAdapter,
   ProjectVisualOverview,
   ProjectVisualOverviewInput,
   RegisterCandidateInput,
-  RepositorySnapshot,
   ReviewCandidateInput,
 } from '../domain/types.js';
 import type { ImageGenerator } from '../generators/types.js';
@@ -24,13 +22,11 @@ import {
   createCatalogRepositorySource,
   resolveProjectCatalog as resolveRuntimeProjectCatalog,
 } from '../projects/catalog-runtime.js';
-import { CanonProjectAdapter } from '../projects/canon/adapter.js';
-import { loadRepositoryCanonDefinition } from '../projects/canon/repository-manifest.js';
 import { diagnoseProjectRepository } from '../projects/diagnostics.js';
 import type { ProjectDiagnostics } from '../projects/diagnostics.js';
 import { createProjectRegistry } from '../projects/registry.js';
 import type { ProjectConfiguration, ProjectRegistry, ProjectRegistryOptions } from '../projects/registry.js';
-import { GitHubRepositorySource, LocalRepositorySource } from '../projects/repository-source.js';
+import { requestScopedRepositoryAdapter, withProjectAdapter } from '../projects/project-resolver.js';
 import type { RepositorySource } from '../projects/repository-source.js';
 import { registerCandidate, reviewCandidate } from '../projects/workflow-store.js';
 import { runImageGeneration } from './image-generation-service.js';
@@ -155,67 +151,6 @@ export function createVisualDirectorCore(
       return registry.adoptAnchor(input);
     },
   };
-}
-
-async function withProjectAdapter<T>(
-  projectId: string,
-  repositoryPath: string | undefined,
-  options: VisualDirectorCoreOptions,
-  registry: ProjectRegistry,
-  operation: (adapter: ProjectAdapter, snapshot?: RepositorySnapshot, source?: GitHubRepositorySource) => Promise<T>,
-  pinRevision = false,
-): Promise<T> {
-  if (repositoryPath) {
-    return operation(await requestScopedRepositoryAdapter(projectId, repositoryPath, options));
-  }
-
-  try {
-    return await operation(registry.resolve(projectId));
-  } catch (error) {
-    if (!(error instanceof VisualDirectorError)
-      || (error.code !== 'PROJECT_CONFIG_MISSING' && error.code !== 'PROJECT_NOT_FOUND')) throw error;
-    const { adapter, snapshot, source } = await catalogAdapterForProject(projectId, options, pinRevision);
-    return operation(adapter, snapshot, source);
-  }
-}
-
-async function requestScopedRepositoryAdapter(
-  projectId: string,
-  repositoryPath: string,
-  options: VisualDirectorCoreOptions,
-): Promise<ProjectAdapter> {
-  const source = new LocalRepositorySource(repositoryPath);
-  try {
-    const definition = await loadRepositoryCanonDefinition(source);
-    if (definition.projectId !== projectId.trim()) {
-      throw new VisualDirectorError('PROJECT_MANIFEST_INVALID', 'Project manifest project_id does not match requested project_id.', {
-        requested_project_id: projectId,
-        manifest_project_id: definition.projectId,
-      });
-    }
-    return new CanonProjectAdapter(definition, { source });
-  } catch (error) {
-    if (!(error instanceof VisualDirectorError)
-      || error.code !== 'CANON_READ_FAILED'
-      || error.details?.path !== '.visual-director/manifest.json') throw error;
-
-    const compatibilityRegistry = createProjectRegistry(options);
-    await compatibilityRegistry.configureProject(projectId, repositoryPath);
-    return compatibilityRegistry.resolve(projectId);
-  }
-}
-
-async function catalogAdapterForProject(projectId: string, options: VisualDirectorCoreOptions, pinRevision: boolean) {
-  const entry = resolveRuntimeProjectCatalog(options).resolve(projectId);
-  const source = createCatalogRepositorySource(entry, options);
-  const pinned = pinRevision && source instanceof GitHubRepositorySource ? await source.pinRevision() : source;
-  const commitSha = pinned instanceof GitHubRepositorySource ? pinned.commitSha : undefined;
-  const snapshot: RepositorySnapshot | undefined = pinRevision && commitSha ? {
-    version: 1,
-    repository: `${entry.repository.owner}/${entry.repository.name}`,
-    commit_sha: commitSha,
-  } : undefined;
-  return { adapter: await createCatalogProjectAdapter(entry, pinned), snapshot, source: pinned instanceof GitHubRepositorySource ? pinned : undefined };
 }
 
 async function loadCatalogDiagnostics(
