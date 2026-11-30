@@ -18,5 +18,6 @@ export interface GeneratedImage {
 
 export interface ImageGenerator {
   readonly id: string;
+  bindReferences?(generationPackage: GenerationPackage, repositoryPath: string): Promise<GenerationPackage>;
   generate(input: ImageGeneratorInput): Promise<GeneratedImage>;
 }
