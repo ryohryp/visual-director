@@ -14,7 +14,10 @@ export interface ImageGenerationServiceInput {
 }
 
 export async function runImageGeneration(input: ImageGenerationServiceInput): Promise<GenerateImageResult> {
-  const { request, generationPackage, generator } = input;
+  const { request, generator } = input;
+  const generationPackage = generator.bindReferences
+    ? await generator.bindReferences(input.generationPackage, request.repository_path)
+    : input.generationPackage;
   const fingerprint = fingerprintGenerationPackage(generationPackage);
   const now = new Date().toISOString();
   const requiredAssetId = request.required_asset_id?.trim() ? safeId(request.required_asset_id) : undefined;

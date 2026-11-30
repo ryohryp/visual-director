@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -134,6 +135,39 @@ describe('image generation orchestration', () => {
     });
 
     expect(observedSize).toBe('1536x1024');
+  });
+
+  it('binds canonical and WebP transport bytes and rejects mutation before network access', async () => {
+    let calls = 0;
+    const generator = new OpenAIImageGenerator({ apiKey: 'test-key', fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ data: [{ b64_json: 'AA==' }] }));
+    } });
+    const core = createVisualDirectorCore();
+    const prepared = await core.prepareGeneration({
+      project_id: 'bottom-of-thirst',
+      asset_type: 'event_cg',
+      subject_ids: ['souma'],
+      request_text: 'test',
+      scene_context: { repository_path: root },
+    });
+    const bound = await generator.bindReferences(prepared, root);
+    const anchor = bound.reference_assets.find((asset) => asset.role === 'subject_anchor');
+    expect(anchor?.sha256).toBe(createHash('sha256').update('anchor').digest('hex'));
+    expect(anchor?.transport).toEqual({
+      path: 'public/images/characters/souma/v2/default.webp',
+      sha256: createHash('sha256').update('anchor-webp').digest('hex'),
+    });
+    const input = { generation_package: bound, repository_path: root, prompt: 'test', size: '1024x1536' as const };
+    await generator.generate(input);
+    expect(calls).toBe(1);
+    await writeFile(path.join(root, 'public/images/characters/souma/v2/default.webp'), 'changed');
+    await expect(generator.generate(input)).rejects.toMatchObject({ code: 'GENERATOR_REFERENCE_MISMATCH' });
+    expect(calls).toBe(1);
+    await writeFile(path.join(root, 'public/images/characters/souma/v2/default.webp'), 'anchor-webp');
+    await writeFile(path.join(root, 'public/images/characters/souma/v2/default.avif'), 'changed');
+    await expect(generator.generate(input)).rejects.toMatchObject({ code: 'GENERATOR_REFERENCE_MISMATCH' });
+    expect(calls).toBe(1);
   });
 
   it('persists an explicit failed job when the generator fails', async () => {

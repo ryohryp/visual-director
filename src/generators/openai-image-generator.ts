@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import type { GenerationPackage } from '../domain/types.js';
 import { VisualDirectorError } from '../domain/types.js';
 import type { ImageGenerator, ImageGeneratorInput, GeneratedImage } from './types.js';
 
@@ -23,6 +25,25 @@ export class OpenAIImageGenerator implements ImageGenerator {
     this.id = `openai:${this.model}`;
   }
 
+  async bindReferences(generationPackage: GenerationPackage, repositoryPath: string): Promise<GenerationPackage> {
+    const reference_assets = await Promise.all(generationPackage.reference_assets.map(async (reference) => {
+      const canonicalPath = safeRelativePath(reference.path);
+      const canonical = await readFile(path.resolve(repositoryPath, canonicalPath));
+      const sha256 = digest(canonical);
+      if (reference.sha256 !== undefined) verifyDigest(canonical, reference.sha256, canonicalPath);
+      const transportPath = await supportedTransportPath(repositoryPath, canonicalPath);
+      const bytes = transportPath === canonicalPath ? canonical : await readFile(path.resolve(repositoryPath, transportPath));
+      if (reference.transport) {
+        if (reference.transport.path !== transportPath) throw new VisualDirectorError('GENERATOR_REFERENCE_MISMATCH', 'Reference transport path changed.', { path: transportPath });
+        verifyDigest(bytes, reference.transport.sha256, transportPath);
+      } else if (reference.sha256 && transportPath !== canonicalPath) {
+        throw new VisualDirectorError('GENERATOR_REFERENCE_MISMATCH', 'A digested reference cannot be substituted without a bound transport.', { path: transportPath });
+      }
+      return { ...reference, sha256, transport: { path: transportPath, sha256: digest(bytes) } };
+    }));
+    return { ...generationPackage, reference_assets };
+  }
+
   async generate(input: ImageGeneratorInput): Promise<GeneratedImage> {
     if (!this.apiKey) {
       throw new VisualDirectorError('GENERATOR_NOT_CONFIGURED', 'OPENAI_API_KEY is required for the OpenAI image generator.');
@@ -41,9 +62,20 @@ export class OpenAIImageGenerator implements ImageGenerator {
     form.set('size', input.size);
 
     for (const reference of references) {
-      const transportPath = await supportedTransportPath(input.repository_path, safeRelativePath(reference.path));
-      const absolute = path.resolve(input.repository_path, transportPath);
-      const bytes = await readFile(absolute);
+      const canonicalPath = safeRelativePath(reference.path);
+      const transportPath = await supportedTransportPath(input.repository_path, canonicalPath);
+      const bytes = await readFile(path.resolve(input.repository_path, transportPath));
+      if (reference.transport) {
+        if (reference.transport.path !== transportPath || !reference.sha256) {
+          throw new VisualDirectorError('GENERATOR_REFERENCE_MISMATCH', 'Reference transport binding is invalid.', { path: transportPath });
+        }
+        verifyDigest(bytes, reference.transport.sha256, transportPath);
+        const canonical = transportPath === canonicalPath ? bytes : await readFile(path.resolve(input.repository_path, canonicalPath));
+        verifyDigest(canonical, reference.sha256, canonicalPath);
+      } else if (reference.sha256) {
+        if (transportPath !== canonicalPath) throw new VisualDirectorError('GENERATOR_REFERENCE_MISMATCH', 'Unbound reference substitution is forbidden.', { path: transportPath });
+        verifyDigest(bytes, reference.sha256, canonicalPath);
+      }
       form.append('image[]', new Blob([bytes], { type: mimeType(transportPath) }), path.basename(transportPath));
     }
 
@@ -82,6 +114,17 @@ export class OpenAIImageGenerator implements ImageGenerator {
       extension: 'webp',
       generator: this.id,
     };
+  }
+}
+
+function digest(bytes: Buffer): string {
+  if (!bytes.length) throw new VisualDirectorError('GENERATOR_REFERENCE_MISSING', 'Reference image is empty.');
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function verifyDigest(bytes: Buffer, expected: string, referencePath: string): void {
+  if (digest(bytes) !== expected) {
+    throw new VisualDirectorError('GENERATOR_REFERENCE_MISMATCH', 'Reference image bytes changed after preparation.', { path: referencePath });
   }
 }
 
