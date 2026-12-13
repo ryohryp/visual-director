@@ -53,9 +53,8 @@ Separately, a Generation Package currently identifies reference assets by reposi
 
 ### 2. Remove bundled project-specific Canon knowledge
 
-- Move Personal Orbit style, subject, and Approved Anchor definitions into the Personal Orbit repository with a compatible project-owned manifest/Canon contract.
-- Switch it to a generic adapter without changing its current visual identity or asset behavior; delete the specialized implementation only after parity tests pass.
-- Remove duplicate project mappings and obsolete examples after callers have migrated.
+- Owner decision (2026-12-13): Orby Town is retired. Remove its bundled adapter, Canon and catalog entry instead of migrating them.
+- Future Personal Orbit visual projects may use the generic repository manifest contract.
 
 ### 3. Version and pin generation inputs
 
