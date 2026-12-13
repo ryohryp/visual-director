@@ -92,6 +92,27 @@ describe('hosted Visual Director Core', () => {
     expect(result.prompt_package.subject_lock.join('\n')).toContain('default.avif');
   });
 
+  it('authorizes explicit targets independently of catalog and rejects other refs before fetching', async () => {
+    const previous = process.env.VISUAL_DIRECTOR_REPOSITORY_ALLOWLIST;
+    const target = { owner: 'example', name: 'independent', ref: 'main' };
+    process.env.VISUAL_DIRECTOR_REPOSITORY_ALLOWLIST = JSON.stringify([{ project_id: 'bottom-of-thirst', ...target }]);
+    let calls = 0;
+    try {
+      const core = createVisualDirectorCore({
+        projectCatalogPath: 'nonexistent-catalog.json',
+        fetchImpl: async (input, init) => { calls++; return githubFixtureFetch(input, init); },
+      });
+      const request = { project_id: 'bottom-of-thirst', asset_type: 'character_visual_anchor', subject_ids: ['kamino_kyosuke'], request_text: 'prepare' };
+      await expect(core.prepareGeneration({ ...request, repository_target: { ...target, ref: 'other' } })).rejects.toMatchObject({ code: 'REPOSITORY_ACCESS_DENIED' });
+      expect(calls).toBe(0);
+      await expect(core.prepareGeneration({ ...request, repository_target: target, scene_context: { repository_path: '/tmp' } })).rejects.toMatchObject({ code: 'PROJECT_CONFIG_INVALID' });
+      expect(calls).toBe(0);
+      const result = await core.prepareGeneration({ ...request, repository_target: target });
+      expect(result.repository_snapshot).toMatchObject({ repository: 'example/independent', commit_sha: 'a'.repeat(40) });
+      expect(result.reference_assets.every((asset) => /^[a-f0-9]{64}$/.test(asset.sha256 ?? ''))).toBe(true);
+    } finally { restore('VISUAL_DIRECTOR_REPOSITORY_ALLOWLIST', previous); }
+  });
+
   it('fails closed before reading Canon when revision resolution fails', async () => {
     const calls: string[] = [];
     const core = createVisualDirectorCore({ fetchImpl: async (input) => {
