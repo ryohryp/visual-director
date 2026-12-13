@@ -209,7 +209,9 @@ describe('prepare_generation repository-path bootstrap compatibility', () => {
       const personalOrbitRoot = path.join(fixtureRoot, 'personal-orbit-repository');
       await mkdir(personalOrbitRoot, { recursive: true });
       const registry = createProjectRegistry();
-      await registry.configureProject('personal-orbit', personalOrbitRoot);
+      await mkdir(path.join(personalOrbitRoot, '.visual-director'), { recursive: true });
+      await writeFile(path.join(personalOrbitRoot, '.visual-director/manifest.json'), JSON.stringify({ version: 1, project_id: 'other-project', subjects: {} }));
+      await registry.configureProject('other-project', personalOrbitRoot);
 
       expect(() => registry.resolve('bottom-of-thirst')).toThrowError(
         expect.objectContaining({ code: 'PROJECT_CONFIG_MISSING' }),
