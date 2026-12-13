@@ -1,6 +1,13 @@
 export type SceneContext = Record<string, unknown>;
 
+export interface GitHubRepositoryTarget {
+  owner: string;
+  name: string;
+  ref: string;
+}
+
 export interface PrepareGenerationInput {
+  repository_target?: GitHubRepositoryTarget;
   project_id: string;
   asset_type: string;
   subject_ids: string[];

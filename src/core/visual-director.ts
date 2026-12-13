@@ -72,11 +72,12 @@ export function createVisualDirectorCore(
             reference_assets.push({ ...reference, sha256 });
           }
           return { ...prepared, repository_snapshot: snapshot, reference_assets };
-        }, true);
+        }, true, input.repository_target);
     },
 
     async generateImage(input: GenerateImageInput): Promise<GenerateImageResult> {
       if (isHostedReadOnlyMode()) throw hostedWorkflowWriteDisabled(input.project_id);
+      if (input.repository_target !== undefined) throw new VisualDirectorError('PROJECT_CONFIG_INVALID', 'Explicit GitHub targets are preparation-only.');
       const adapter = await requestScopedRepositoryAdapter(input.project_id, input.repository_path, options);
       const generationPackage = await adapter.prepare({
         project_id: input.project_id,

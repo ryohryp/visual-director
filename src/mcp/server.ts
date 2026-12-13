@@ -126,7 +126,7 @@ export function createVisualDirectorServer(
         'Return a fail-closed Generation Package from the MCP-independent Visual Director Core. Character requests use subject_ids and Approved Anchors. Grand-Design non-character requests may use subject_ids: [] only when scene_context.reference_paths supplies repository-relative source assets. An explicit scene_context.repository_path is sufficient for local requests; hosted read-only requests ignore client-local repository paths and resolve the project from the configured repository catalog.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: z.object({
-        project_id: z.string().min(1), asset_type: z.string().min(1), subject_ids: z.array(z.string().min(1)), request_text: z.string().min(1), scene_context: z.record(z.string(), z.unknown()).optional(),
+        project_id: z.string().min(1), asset_type: z.string().min(1), subject_ids: z.array(z.string().min(1)), request_text: z.string().min(1), repository_target: z.object({ owner: z.string().min(1), name: z.string().min(1), ref: z.string().min(1) }).optional(), scene_context: z.record(z.string(), z.unknown()).optional(),
       }),
       outputSchema: z.object({
         project_id: z.string(),
@@ -149,6 +149,7 @@ export function createVisualDirectorServer(
     async (input) => {
       try {
         const repositoryPath = input.scene_context?.repository_path;
+        if (input.repository_target && repositoryPath !== undefined) throw new VisualDirectorError('PROJECT_CONFIG_INVALID', 'Repository targets are mutually exclusive.');
         let prepareInput = input;
         if (typeof repositoryPath === 'string' && repositoryPath.trim()) {
           if (isHostedReadOnlyMode()) {
@@ -174,7 +175,7 @@ export function createVisualDirectorServer(
           'Return a fail-closed Generation Package for a Grand Design non-character asset without accepting subject_ids. This entrypoint always prepares with subject_ids: [] and requires scene_context.reference_paths to repository source assets. It exists separately from visual.prepare_generation so hosts with cached legacy character-only schemas cannot force a dummy character into background, event CG, UI, item, effect, or audio preparation.',
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         inputSchema: z.object({
-          project_id: z.string().min(1), asset_type: z.string().min(1), request_text: z.string().min(1), scene_context: z.record(z.string(), z.unknown()).optional(),
+          project_id: z.string().min(1), asset_type: z.string().min(1), request_text: z.string().min(1), repository_target: z.object({ owner: z.string().min(1), name: z.string().min(1), ref: z.string().min(1) }).optional(), scene_context: z.record(z.string(), z.unknown()).optional(),
         }),
         outputSchema: z.object({
           project_id: z.string(),
@@ -198,6 +199,7 @@ export function createVisualDirectorServer(
         try {
           const sceneContext = { ...(input.scene_context ?? {}) };
           const repositoryPath = sceneContext.repository_path;
+          if (input.repository_target && repositoryPath !== undefined) throw new VisualDirectorError('PROJECT_CONFIG_INVALID', 'Repository targets are mutually exclusive.');
           if (typeof repositoryPath === 'string' && repositoryPath.trim()) {
             delete sceneContext.repository_path;
           }
@@ -206,6 +208,7 @@ export function createVisualDirectorServer(
             asset_type: input.asset_type,
             subject_ids: [],
             request_text: input.request_text,
+            ...(input.repository_target ? { repository_target: input.repository_target } : {}),
             ...(Object.keys(sceneContext).length > 0 ? { scene_context: sceneContext } : {}),
           });
           return { structuredContent: { ...generationPackage } as Record<string, unknown>, content: [{ type: 'text' as const, text: JSON.stringify(generationPackage, null, 2) }] };

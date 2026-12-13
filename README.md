@@ -360,3 +360,13 @@ Visual Director 自身は画像生成モデルではありません。**確定�
 `bottom-of-thirst` の正本側では、神野恭介の Approved Visual Anchor として `public/images/characters/kamino_kyosuke/v2/default.avif` が Canon に登録され、同じ `v2` ディレクトリに実ファイルが存在することを確認している。ローカル MCP 更新後は、この実データを使って `reference_assets` の `subject_anchor` と `policy.must_use_approved_anchor = true` を最終 E2E 確認する。
 
 Vercel Hosted deployment の secret 設定と本番 MCP E2E は [`docs/hosted-deployment.md`](docs/hosted-deployment.md) にまとめています。設定後は `npm.cmd run verify:hosted -- https://visual-director-beta.vercel.app/mcp` を実行してください。
+
+### Explicit GitHub preparation target
+
+Both preparation tools accept optional `repository_target: { owner, name, ref }`. This is independent of the discovery catalog. Operators must explicitly authorize the exact tuple in the server environment, for example:
+
+```json
+[{"project_id":"example","owner":"example-org","name":"example-game","ref":"main"}]
+```
+
+Set this JSON as `VISUAL_DIRECTOR_REPOSITORY_ALLOWLIST`. Unlisted targets are denied before GitHub requests; the existing GitHub token must also have repository read access. The project manifest must match the requested project ID. Explicit targets cannot be combined with local repository paths and do not authorize writes. Existing catalog-based requests remain compatible.
