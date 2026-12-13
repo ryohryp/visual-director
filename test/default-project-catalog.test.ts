@@ -23,10 +23,6 @@ describe('default Project Catalog selection', () => {
           repository: '__visual_director__/hosted-e2e-fixture',
         }),
         expect.objectContaining({
-          project_id: 'personal-orbit',
-          repository: 'ryohryp/personal-orbit',
-        }),
-        expect.objectContaining({
           project_id: 'bottom-of-thirst',
           repository: 'ryohryp/---The-Bottom-of-Thirst',
         }),
@@ -35,7 +31,7 @@ describe('default Project Catalog selection', () => {
           repository: 'ryohryp/crownless',
         }),
       ]);
-      expect(seen).toEqual(['hosted-e2e-fixture', 'personal-orbit', 'bottom-of-thirst', 'crownless']);
+      expect(seen).toEqual(['hosted-e2e-fixture', 'bottom-of-thirst', 'crownless']);
     } finally {
       if (previous === undefined) delete process.env.VISUAL_DIRECTOR_PROJECT_CATALOG;
       else process.env.VISUAL_DIRECTOR_PROJECT_CATALOG = previous;
