@@ -9,8 +9,6 @@ import type { AdoptAnchorInput, AdoptAnchorResult, OpenAIFileReference, ProjectA
 import { CanonProjectAdapter, DEFAULT_PROJECT_DOCUMENTS, DEFAULT_PROJECT_LABELS } from './canon/adapter.js';
 import { DEFAULT_CANON_MANIFEST_PATH, parseRepositoryCanonManifest } from './canon/repository-manifest.js';
 import type { CanonProjectDefinition, ProjectDocuments, ProjectLabels, ProjectSubjectDefinition } from './canon/types.js';
-import { PersonalOrbitAdapter } from './personal-orbit/adapter.js';
-import { personalOrbitDefinition } from './personal-orbit/definition.js';
 
 export interface ProjectRegistryOptions {
   /** @deprecated Use Project Registry or configureProject. Kept for local compatibility only. */
@@ -61,9 +59,7 @@ interface ProjectSubjectConfig {
 }
 
 export function createProjectRegistry(options: ProjectRegistryOptions = {}): ProjectRegistry {
-  const legacyDefinitions = new Map<string, CanonProjectDefinition>([
-    [personalOrbitDefinition.projectId, personalOrbitDefinition],
-  ]);
+  const legacyDefinitions = new Map<string, CanonProjectDefinition>();
   const repoPaths = new Map<string, string>();
   const fetchImpl = options.fetchImpl ?? fetch;
   const writeAnchorFile = options.writeAnchorFile ?? (async (filePath: string, bytes: Uint8Array) => {
@@ -238,9 +234,6 @@ export function createProjectRegistry(options: ProjectRegistryOptions = {}): Pro
         throw new VisualDirectorError('PROJECT_CONFIG_MISSING', `No repository path is configured for project_id: ${projectId}.`, {
           project_id: projectId,
         });
-      }
-      if (projectId === personalOrbitDefinition.projectId && !tryReadRepositoryManifest(repoPath)) {
-        return new PersonalOrbitAdapter(personalOrbitDefinition, { repoPath });
       }
       return new CanonProjectAdapter(definitionFor(projectId), { repoPath });
     },

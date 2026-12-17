@@ -4,7 +4,7 @@ import { VisualDirectorError } from '../domain/types.js';
 import type { ProjectVisualOverview } from '../domain/types.js';
 import type { ProjectDiagnostics } from './diagnostics.js';
 
-export type ProjectAdapterType = 'generic' | 'personal-orbit';
+export type ProjectAdapterType = 'generic';
 
 export interface ProjectCatalogEntry {
   project_id: string;
@@ -50,13 +50,6 @@ const DEFAULT_PROJECT_CATALOG = {
       repository: '__visual_director__/hosted-e2e-fixture',
       ref: 'main',
       adapter_type: 'generic',
-    },
-    {
-      project_id: 'personal-orbit',
-      display_name: 'Personal Orbit',
-      repository: 'ryohryp/personal-orbit',
-      ref: 'main',
-      adapter_type: 'personal-orbit',
     },
     {
       project_id: 'bottom-of-thirst',
@@ -200,7 +193,7 @@ function normalizeEntry(value: unknown, index: number): ProjectCatalogEntry {
     throw new VisualDirectorError('PROJECT_CATALOG_INVALID', 'repository must be in owner/name form.', { repository });
   }
   const adapterType = required(value.adapter_type, `projects[${index}].adapter_type`);
-  if (adapterType !== 'generic' && adapterType !== 'personal-orbit') {
+  if (adapterType !== 'generic') {
     throw new VisualDirectorError('PROJECT_CATALOG_INVALID', `Unsupported adapter_type: ${adapterType}.`, { adapter_type: adapterType });
   }
   return {
